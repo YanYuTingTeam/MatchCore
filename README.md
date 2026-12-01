@@ -1,12 +1,21 @@
 # MatchCore
 
-> 对比AerServerMonitor, 该项目是多余的。于是该项目放弃开发. 请前往 [https://github.com/YanYuTingTeam/AerServerMonitor](https://github.com/YanYuTingTeam/AerServerMonitor)
+MatchCore 是 Minecraft 群组服的独立 Go 匹配服务。它按房间配置选房，在 Redis 原子预留席位，在子服确认入房后登记玩家会话。一个玩家可以同时加入游戏房间和广播房间。插件或 Monitor 主动调用 API 上报，MatchCore 不轮询玩家的在线状态。
 
-独立于 Minecraft 服务端的 Go 匹配服务, 集中采集 SLP/Redis 状态、维护分组、返回优选房间并写入60秒入房票据
+## 启动房间 API
 
-完整职责、兼容协议和迁移步骤见 [改动方案](PLAN.md), 本轮进度与验证见 [TASK.md](TASK.md)
+1. 准备 Go 1.26+、单节点 Redis 和数据库。复制 `.env.example` 为 `.env`，填入 Redis 与 PostgreSQL、MySQL 或 H2 的连接信息。数据库应已创建，运行账号需要在其中创建和写入 `matchcore_catalog` 表。H2 通过其 PG 服务端口连接，默认 5435。
+2. 在 `games/` 下按玩法配置房间，每个 YAML 对应一间房。修改示例中的 `server`，使它与代理配置里的子服名完全一致。在多个 MatchCore 实例间同步同一套房间文件、Redis 前缀和密钥。
+3. 给 `SECURITY_SECRET` 设置至少 32 字节的随机密钥。大厅的 AerJoiner 和子服的 MatchHandler 使用同一密钥。跨主机部署使用私网或 HTTPS，密钥只分发到可信的服务端。
+4. 运行 `go run ./cmd/matchcore -config .env`。打开 `http://127.0.0.1:8080/` 查看健康状态，客户端按 [房间与会话 API](GAME_API.md) 鉴权。Go 测试命令为 `go test ./...`。
 
-## 当前可用内容
+每次启动会将生效的房间定义按内容摘要存档到 SQL。同一套配置重复启动只保留一份。实时房间状态、会话及预留都在 Redis，多实例共享同一份容量和席位。为 Redis 配置合适的持久化和备份；SQL 房间目录没有在线会话副本。
+
+## 旧版兼容
+
+以下章节描述已有的 `groups.yml`、SLP、Redis 快照和 60 秒旧票据。配置 `MATCHCORE_API_TOKEN` 后启动其采集器和旧接口。只使用新接口时留空即可。两套 API 可同时运行，各自的鉴权、房间来源和票据独立。旧版协议见 [PROTOCOL.md](PROTOCOL.md)。
+
+### 旧版功能
 
 - Go 1.26 或更新版本, 本机验证环境为 Go 1.27.2
 - 标准库 HTTP 服务, 有界读取和写入超时, 信号触发优雅关闭
@@ -20,7 +29,7 @@
 
 Go不发布原入房消息或操作Minecraft玩家. AerJoiner core保留PUBLISH/Connect, MatchHandler本阶段仅打印PlayerJoin票据校验状态和目标, 不消费票据或加入游戏. 本轮没有席位预留或真实游戏加入确认
 
-## 启动
+### 启动旧版接口
 
 在 `D:/Github/MatchCore` 执行
 

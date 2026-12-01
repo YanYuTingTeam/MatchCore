@@ -14,11 +14,9 @@ import (
 	"time"
 
 	"matchcore/internal/config"
-	"matchcore/internal/groups"
-	"matchcore/internal/httpapi"
 	"matchcore/internal/matching"
 	"matchcore/internal/redisstore"
-	"matchcore/internal/serverquery"
+	"matchcore/src/api"
 )
 
 func main() {
@@ -35,43 +33,25 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	groupPath := cfg.GroupsFile
-	if !filepath.IsAbs(groupPath) {
-		groupPath = filepath.Join(filepath.Dir(*path), groupPath)
-	}
-	rules, err := groups.Load(groupPath)
+	rdb := redisstore.New(cfg)
+	defer rdb.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	handler, service, err := api.New(ctx, cfg, filepath.Dir(*path), rdb)
 	if err != nil {
 		return err
 	}
-	if !rules.ValidNamespace(cfg.RedisPrefix) {
-		return errors.New("Redis快照前缀不能与原始房间前缀重叠")
-	}
-	rdb := redisstore.New(cfg)
-	defer rdb.Close()
-	service := matching.New(cfg, rules, rdb, serverquery.TCPClient{Timeout: cfg.RedisTimeout})
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	collectorEnd := make(chan struct{})
 	go func() {
 		defer close(collectorEnd)
-		for {
-			if err := service.Refresh(ctx); err != nil && ctx.Err() == nil {
-				log.Print("房间采集或快照写入失败, 本次不更新状态")
-			}
-			timer := time.NewTimer(cfg.RefreshInterval)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
-			}
+		if service != nil {
+			collect(ctx, service, cfg.RefreshInterval)
 		}
 	}()
 	defer func() { stop(); <-collectorEnd }()
 	server := &http.Server{
-		Addr: cfg.HTTPAddr,
-		Handler: httpapi.New(cfg.APIToken, cfg.RedisTimeout, func(ctx context.Context) error {
-			return rdb.Ping(ctx).Err()
-		}, service),
+		Addr:              cfg.HTTPAddr,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -100,4 +80,19 @@ func run() error {
 	}
 	log.Print("MatchCore 已关闭")
 	return nil
+}
+
+func collect(ctx context.Context, service *matching.Service, interval time.Duration) {
+	for {
+		if err := service.Refresh(ctx); err != nil && ctx.Err() == nil {
+			log.Print("房间采集或快照写入失败, 本次不更新状态")
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }

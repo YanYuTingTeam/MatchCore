@@ -12,6 +12,8 @@ import (
 )
 
 type Config struct {
+	GameAPI         GameAPI
+	Database        Database
 	HTTPAddr        string
 	APIToken        string
 	RedisAddr       string
@@ -63,7 +65,7 @@ func Load(path string) (Config, error) {
 		"MATCHCORE_SNAPSHOT_TTL": true,
 	}
 	for key := range values {
-		if !known[key] {
+		if !known[key] && !gameConfigKeys[key] {
 			return Config{}, errors.New("配置文件包含未知配置项")
 		}
 	}
@@ -76,10 +78,27 @@ func Load(path string) (Config, error) {
 		}
 		return fallback
 	}
+	alias := func(key, legacy, fallback string) string {
+		for _, name := range []string{key, legacy} {
+			if value, ok := os.LookupEnv(name); ok {
+				return value
+			}
+		}
+		for _, name := range []string{key, legacy} {
+			if value, ok := values[name]; ok {
+				return value
+			}
+		}
+		return fallback
+	}
+	gameAPI, db, err := loadGameConfig(get)
+	if err != nil {
+		return Config{}, err
+	}
 	wen := fileConfig{
 		HTTPAddr:        get("MATCHCORE_HTTP_ADDR", "127.0.0.1:8080"),
-		RedisAddr:       get("MATCHCORE_REDIS_ADDR", "127.0.0.1:6379"),
-		RedisUsername:   get("MATCHCORE_REDIS_USERNAME", ""),
+		RedisAddr:       alias("REDIS_ADDRESS", "MATCHCORE_REDIS_ADDR", "127.0.0.1:6379"),
+		RedisUsername:   alias("REDIS_USERNAME", "MATCHCORE_REDIS_USERNAME", ""),
 		RedisTimeout:    get("MATCHCORE_REDIS_TIMEOUT", "2s"),
 		ShutdownTimeout: get("MATCHCORE_SHUTDOWN_TIMEOUT", "10s"),
 	}
@@ -87,7 +106,7 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("MATCHCORE_REDIS_DB 必须为整数")
 	}
-	wen.RedisPoolSize, err = strconv.Atoi(get("MATCHCORE_REDIS_POOL_SIZE", "10"))
+	wen.RedisPoolSize, err = strconv.Atoi(alias("REDIS_POOLSIZE", "MATCHCORE_REDIS_POOL_SIZE", "10"))
 	if err != nil {
 		return Config{}, errors.New("MATCHCORE_REDIS_POOL_SIZE 必须为整数")
 	}
@@ -110,7 +129,10 @@ func Load(path string) (Config, error) {
 		return Config{}, errors.New("MATCHCORE_SHUTDOWN_TIMEOUT 必须为 1s 到 1m")
 	}
 	token := get("MATCHCORE_API_TOKEN", "")
-	if len(token) < 32 || len(token) > 256 {
+	if token == "" && gameAPI.Secret == "" {
+		return Config{}, errors.New("请设置房间 API 的 SECURITY_SECRET，或旧版接口的 MATCHCORE_API_TOKEN")
+	}
+	if token != "" && (len(token) < 32 || len(token) > 256) {
 		return Config{}, errors.New("MATCHCORE_API_TOKEN 必须为 32 到 256 字节的可见 ASCII 字符")
 	}
 	for _, ch := range token {
@@ -136,11 +158,12 @@ func Load(path string) (Config, error) {
 		return Config{}, errors.New("快照有效期不得小于采集间隔加时限, 且不得超过5m")
 	}
 	return Config{
+		GameAPI: gameAPI, Database: db,
 		HTTPAddr:        wen.HTTPAddr,
 		APIToken:        token,
 		RedisAddr:       wen.RedisAddr,
 		RedisUsername:   wen.RedisUsername,
-		RedisPassword:   get("MATCHCORE_REDIS_PASSWORD", ""),
+		RedisPassword:   alias("REDIS_PASSWORD", "MATCHCORE_REDIS_PASSWORD", ""),
 		RedisDB:         wen.RedisDB,
 		RedisTLS:        wen.RedisTLS,
 		RedisPoolSize:   wen.RedisPoolSize,

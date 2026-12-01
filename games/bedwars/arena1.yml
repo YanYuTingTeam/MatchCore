@@ -1,0 +1,10 @@
+name: Arena 1
+describe:
+  - 双人起床战争
+minplayer: 2
+maxplayer: 16
+allowAfterJoin: false
+requireHeartbeat: true
+server: bw-01
+group: "*auto*"
+proxy: "*auto*"
