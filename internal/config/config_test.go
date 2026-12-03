@@ -140,6 +140,12 @@ func TestLoadFileBoundary(t *testing.T) {
 
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
+	for key := range gameConfigKeys {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, key := range []string{
 		"MATCHCORE_HTTP_ADDR", "MATCHCORE_API_TOKEN", "MATCHCORE_REDIS_ADDR", "MATCHCORE_REDIS_USERNAME",
 		"MATCHCORE_REDIS_PASSWORD", "MATCHCORE_REDIS_DB", "MATCHCORE_REDIS_TLS", "MATCHCORE_REDIS_POOL_SIZE",
