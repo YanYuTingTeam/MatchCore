@@ -1,0 +1,10 @@
+<p>以下是新 API 的完整链路。MatchCore 与子服之间没有自动回调；图中每一步都有明确的调用方。</p>
+<ol class="flow"><li><strong>子服 → status：先报告可加入状态。</strong><p>示例房间设有 <code>requireHeartbeat: true</code>，第一次上报前为离线。由实际掌握房态的一方定期续报，间隔应短于 <code>ttlms</code>。</p></li>
+<li><strong>大厅 / 匹配插件 → join：只预留一个席位。</strong><p>同一次玩家操作生成一个 <code>requestid</code>。Redis 以自己的时钟，在同一 Lua 调用内筛选、选房、占座并返回 <code>{player,room}</code>。此时 <code>reserved +1</code>，<code>online</code> 不变。<code>best</code> 只是查询，不能锁座。</p></li>
+<li><strong>代理 → room.server：安排转服。</strong><p>目标子服可用 <code>pending</code> 按玩家身份和本服名取回预留，核对 <code>proxy/group/game</code>、<code>server</code> 和玩家；不要把查到预留当作已进游戏。</p></li>
+<li><strong>目标子服 → confirm：确认实际入房。</strong><p>在 30 秒内提交本次返回的完整 player。确认时会再次检查房间是否允许加入；成功后预留转为在线，重复确认不重复计数。若转服或进房失败，主动 <code>leave</code> 或等待预留自动过期。</p></li>
+<li><strong>子服 / Monitor → leave 或 offline：按会话清理。</strong><p>传原 <code>sessionid</code>。已确认会话<strong>无自动 TTL</strong>；心跳离线不会自动减员。重复或迟到的离开只作用于旧会话。同一玩家在其他房间的成员关系不受影响。</p></li></ol>
+<h2 id="part-1">准入规则和排序</h2><div class="sheet"><table><thead><tr><th>status</th><th>含义</th><th>可否接收新的预留</th></tr></thead><tbody><tr><td>0</td><td>等待</td><td>有余位即可。</td></tr><tr><td>1</td><td>进行中</td><td>有余位且 <code>allowAfterJoin=true</code>。</td></tr><tr><td>2 / 3</td><td>关闭 / 离线</td><td>都不接收。已确认会话仍需按实际离房清理。</td></tr></tbody></table></div>
+<p>余位判定：<code>online + reserved &lt; maxplayer</code>。在可选房间中优先填入<strong>已占用席位最多</strong>的房；同数按 <code>proxy → group → game</code> 字符串升序。<code>join</code> 跳过该玩家已经在线或预留的房间，仍可分配同一筛选下的其他房。列表和实际预留是两次调用，以 <code>join</code> 返回为准。</p>
+<h2 id="part-2">超时重试不是新的匹配</h2><p>玩家身份是规范化的小写 UUID 加上<strong>大小写保留的 name</strong>。有效预留或已确认会话存在时，同一玩家、同一 <code>requestid</code>、相同候选房间集合返回原会话。候选集合不同可能返回 <code>409 request_conflict</code>；若预留已过期或释放，在 24 小时记录窗口内重试原成功操作返回 <code>404 session_not_found</code>，不会再占座。仅在玩家发起<strong>新操作</strong>时换 ID。</p>
+<p class="note"><strong>断线示例：</strong>玩家在游戏房和广播房各有一个 sessionid。游戏房掉线时提交游戏房的 sessionid，而不是按 UUID 释放全部。<code>player</code> 可返回多个已确认会话；<code>online</code> 只是查验指定会话，不是上线上报或续租。</p>

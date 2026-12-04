@@ -1,0 +1,31 @@
+<p><code>-config</code> 默认 <code>.env</code>。即使所有值都在环境中，文件也必须存在、可读、≤ 64 KiB，且只含已知键。只读指定的一份文件，不自动叠加 <code>.env.local</code>。同名进程环境优先于文件，<strong>显式空值也覆盖</strong>。表中是程序默认，不一定是示例文件写入的值。</p>
+<h2 id="part-1">通用与 Redis</h2><div class="sheet"><table class="ref wide"><thead><tr><th>键</th><th>默认</th><th>约束 / 用途</th></tr></thead><tbody>
+<tr><td><code>MATCHCORE_HTTP_ADDR</code></td><td><code>127.0.0.1:8080</code></td><td>host:port，端口 1–65535；空 host 会扩大监听范围。</td></tr>
+<tr><td><code>REDIS_ADDRESS</code></td><td><code>127.0.0.1:6379</code></td><td>主机不可空；别名 <code>MATCHCORE_REDIS_ADDR</code>。</td></tr>
+<tr><td><code>REDIS_USERNAME</code> / <code>REDIS_PASSWORD</code></td><td>均为空</td><td>ACL 用户 / 密码；别名 <code>MATCHCORE_REDIS_USERNAME</code> / <code>MATCHCORE_REDIS_PASSWORD</code>。</td></tr>
+<tr><td><code>REDIS_POOLSIZE</code></td><td>10</td><td>1–128，连接池和最大活跃连接数；别名 <code>MATCHCORE_REDIS_POOL_SIZE</code>。</td></tr>
+<tr><td><code>MATCHCORE_REDIS_DB</code></td><td>0</td><td>非负整数，实例间应一致。</td></tr>
+<tr><td><code>MATCHCORE_REDIS_TLS</code></td><td>false</td><td>启用后按连接主机名验证证书，最低 TLS 1.2。</td></tr>
+<tr><td><code>MATCHCORE_REDIS_TIMEOUT</code></td><td>2s</td><td>100ms–5s；连接、读写、取连接和 PING，旧版也用作单次 SLP 查询超时。</td></tr>
+<tr><td><code>MATCHCORE_REDIS_PREFIX</code></td><td><code>matchcore:</code></td><td>1–64 字节，以冒号结尾，不含空格、Tab、CR、LF、NUL 或 <code>*?[]{}</code>。部署建议只用字母、数字、<code>:_-</code>；旧版强制这组字符，且与原始房间前缀不能互为前缀。</td></tr>
+<tr><td><code>MATCHCORE_SHUTDOWN_TIMEOUT</code></td><td>10s</td><td>1s–1m；HTTP 优雅关闭时限。</td></tr>
+</tbody></table></div>
+<p class="hint">四个 Redis 别名的读取顺序：新名环境 → 旧名环境 → 新名文件 → 旧名文件 → 默认。dotenv 中包含 <code>$</code>、<code>#</code> 的密码建议用单引号保留字面值，不要在诊断输出中打印展开的配置。</p>
+<h2 id="part-2">房间 API 与 SQL 目录</h2><div class="sheet"><table class="ref wide"><thead><tr><th>键</th><th>默认</th><th>约束 / 用途</th></tr></thead><tbody>
+<tr><td><code>SECURITY_SECRET</code></td><td>空（关闭房间 API）</td><td>非空时至少 32 个 UTF-8 字节，无 CR / LF / NUL。不是 Bearer 值。</td></tr>
+<tr><td><code>GAMES_DIR</code></td><td><code>games</code></td><td>可用绝对路径；相对路径基于 dotenv 所在目录。</td></tr>
+<tr><td><code>GAMES_PATH_TYPE</code></td><td><code>default</code></td><td><code>default</code> 或 <code>proxy</code>，影响目录到房间标识的映射。</td></tr>
+<tr><td><code>GAMES_TOKEN_EXPIRE</code></td><td>3000</td><td>1–86400000，单位<strong>毫秒</strong>。只控制新 API Bearer，不控制预留或心跳。</td></tr>
+<tr><td><code>GAMES_PAGE_MAX</code></td><td>100</td><td>1–10000，每页条数上限。</td></tr>
+<tr><td><code>DATABASE_TYPE</code></td><td><code>pgsql</code></td><td>仅 <code>pgsql</code> / <code>mysql</code> / <code>h2</code>。</td></tr>
+<tr><td><code>DATABASE_ADDRESS</code> / <code>DATABASE_USERNAME</code></td><td>随类型变化</td><td>pgsql：<code>localhost:5432</code> / postgres；mysql：<code>localhost:3306</code> / root；h2：<code>localhost:5435</code> / sa。是缺省值，不是生产账号建议；切换类型时也要改掉示例中显式填写的地址和用户名。</td></tr>
+<tr><td><code>DATABASE_DATABASE</code> / <code>DATABASE_PASSWORD</code></td><td><code>matchcore</code> / 空</td><td>前者是库名，不是 DSN 或文件路径；后者是运行账号密码。</td></tr>
+<tr><td><code>DATABASE_POOLSIZE</code></td><td>20</td><td>1–1024，用于启动时写目录，写完连接池即关闭。</td></tr>
+</tbody></table></div>
+<h2 id="part-3">仅旧版业务使用的设置</h2><div class="sheet"><table class="ref wide"><thead><tr><th>键</th><th>默认</th><th>约束 / 用途</th></tr></thead><tbody>
+<tr><td><code>MATCHCORE_API_TOKEN</code></td><td>空（关闭旧版）</td><td>32–256 个可见 ASCII 字节（33–126，无空格）。不要复用新 API 的密钥。</td></tr>
+<tr><td><code>MATCHCORE_GROUPS_FILE</code></td><td><code>groups.yml</code></td><td>相对 dotenv 目录，也可绝对；分组文件 ≤ 1 MiB。</td></tr>
+<tr><td><code>MATCHCORE_REFRESH_INTERVAL</code></td><td>3s</td><td>1s–1m，每轮采集<strong>结束后</strong>再等，不是固定起始周期。</td></tr>
+<tr><td><code>MATCHCORE_COLLECT_TIMEOUT</code></td><td>5s</td><td>100ms–30s；覆盖整轮采集和发布。</td></tr>
+<tr><td><code>MATCHCORE_SNAPSHOT_TTL</code></td><td>15s</td><td>不小于刷新间隔加采集时限，且不超过 5m。</td></tr>
+</tbody></table></div>

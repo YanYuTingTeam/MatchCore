@@ -1,0 +1,14 @@
+<p>房间主键是 <strong>(proxy, group, game)</strong> 三个字符串；<code>name</code> 是展示名，<code>server</code> 是代理后端名，都不是主键。下面的示例取自仓库，后文请求均使用同一间房。</p>
+<figure><figcaption>games/bedwars/arena1.yml · 默认模式 → ("0", "bedwars", "arena1")</figcaption><pre><code>name: Arena 1
+describe:
+  - 双人起床战争
+minplayer: 2
+maxplayer: 16
+allowAfterJoin: false
+requireHeartbeat: true
+server: bw-01
+group: "*auto*"
+proxy: "*auto*"</code></pre></figure>
+<ul><li><strong>目录：</strong>递归读取扩展名为 <code>.yml</code> 的普通文件（不区分大小写，不含 <code>.yaml</code>）。每份 ≤ 64 KiB，只允许一份 YAML 文档和已知字段；重复三元组会阻止启动。空目录不代表加载失败，可能得到零间房。</li><li><strong>路径：</strong><code>game</code> 始终取文件名去扩展名。默认模式的 <code>games/bedwars/duo/a.yml</code> → <code>0 / bedwars/duo / a</code>；proxy 模式的 <code>games/p1/bedwars/duo/a.yml</code> → <code>p1 / bedwars/duo / a</code>。无分组目录用字符串 <code>"0"</code>。proxy 模式根目录文件必须显式给 proxy；显式非空且非 <code>"*auto*"</code> 的 proxy、group 覆盖推导值。</li><li><strong>字段：</strong><code>name</code>、<code>server</code> 不能为空；标识、名称、server 不能含首尾空白、CR、LF 或 NUL。<code>describe</code> 可为文本或按换行拼接的字符串列表。<code>maxplayer ≥ 1</code> 且 <code>0 ≤ minplayer ≤ maxplayer</code>；minplayer 仅供游戏决定开局，不阻止首名玩家预留。</li></ul>
+<h2 id="part-1">目录不是实时数据库</h2><p>启动时把生效定义的 JSON 按 SHA-256 内容摘要写入 SQL 表 <code>matchcore_catalog(version_id, rooms_json)</code>；相同版本不累加行。后续选房使用内存定义，房态、预留、在线成员和幂等键在 Redis。不会从 SQL 恢复会话，也没有从 SQL 热加载房间的流程。</p>
+<p class="hint">新 API 的 <code>&lt;prefix&gt;game:auth:</code>（nonce、令牌摘要）和 <code>&lt;prefix&gt;roomstate:</code>（状态租约、席位、会话、玩家与幂等索引）是内部键空间，调用方通过 HTTP 读写。不要仿照<a href="guide-legacy.html">旧版 Redis 交换协议</a>自行维护这些键。</p>

@@ -1,0 +1,20 @@
+<div class="endpoint-line"><span class="method {{.Method}}">{{.Method}}</span><code>{{.Path}}</code><span class="auth-label">{{.Auth}}</span></div>
+<div class="context"><p><strong>调用方</strong><span>{{inline .Caller}}</span></p><p><strong>副作用</strong><span>{{inline .Behavior}}</span></p></div>
+<h2 id="request">请求参数</h2><h3>请求头</h3><p>{{inline .AuthText}}</p>
+{{if eq .ID "authorization"}}<dl class="fields"><div><dt><code>X-MatchCore-Timestamp</code><span>string · 必填</span></dt><dd>十进制 Unix 毫秒，不带符号或前导零；客户端与服务端的时钟偏差不得超过 ±30 秒。</dd></div><div><dt><code>X-MatchCore-Nonce</code><span>string · 必填</span></dt><dd>16 个安全随机字节转成 32 个小写十六进制字符；每次签名换一个。</dd></div><div><dt><code>X-MatchCore-Signature</code><span>string · 必填</span></dt><dd>HMAC-SHA256 的 64 个小写十六进制字符。三个签名头各传一份。</dd></div></dl>{{end}}
+{{if eq .ID "servers"}}<h3>路径参数</h3><dl class="fields"><div><dt><code>group</code><span>string · 必填</span></dt><dd>填写 groups.yml 的分组名，例如 bw-solo，而不是 serverName 或 arenaName。配置名为 1–64 个 ASCII 字母、数字、下划线或连字符，区分大小写。</dd></div></dl>{{end}}
+<h3>查询参数</h3>{{if .Query}}{{template "fields" .Query}}{{else if eq .Group "旧版匹配"}}<p>没有定义查询参数。旧版 handler 不靠查询字符串筛选结果。</p>{{else if eq .Group "公开入口"}}<p>无业务查询参数。</p>{{else}}<p>不接受查询参数；附带参数会返回 <code>400 bad_request</code>。</p>{{end}}
+<h3>请求体</h3>{{if .Body}}{{template "fields" .Body}}{{else if eq .Method "POST"}}<p>发送空 JSON 对象 <code>{}</code>，不要发送空 body、数组或附加字段。</p>{{else}}<p>无需请求体。</p>{{end}}
+{{if eq .ID "authorization"}}<h3>签名原文</h3><p>以下五项逐行用一个 LF 连接，最后没有换行。请求目标为服务收到的 RequestURI，不含协议或域名；此接口不接收查询参数。</p><pre><code>POST
+/v1/game/authorization
+&lt;十进制 Unix 毫秒&gt;
+&lt;nonce&gt;
+&lt;实际 body 字节的 SHA-256 小写 hex&gt;</code></pre><p>以 <code>SECURITY_SECRET</code> 的 UTF-8 字节作为 HMAC 密钥，对这五行的 UTF-8 字节计算 HMAC-SHA256，再编码为小写 hex。签完不要重新序列化 JSON。</p>{{end}}
+<h2 id="example">调用示例</h2>{{if eq .Auth "短期 Bearer"}}<p class="hint">先<a href="authorization.html">换取 GAME_TOKEN</a>。示例默认连接本机，可设置调用端环境变量 <code>MATCHCORE_URL</code> 覆盖根地址。{{if or (eq .ID "confirm") (eq .ID "online") (eq .ID "leave") (eq .ID "offline")}}将 <code>SESSION_ID</code> 设为本次 join 的真实返回值，并把示例 uuid、name 换成同一玩家。{{end}}</p>{{end}}<div class="request-samples">{{range .Request}}{{template "sample" .}}{{end}}</div>
+<h2 id="response">成功响应</h2>{{if or (eq .ID "home") (eq .ID "docs")}}<p>HTTP 200，<code>text/html; charset=utf-8</code>。下面展示响应的识别特征，不是 JSON 协议。</p>{{else if or (eq .Group "旧版匹配") (eq .Group "公开入口")}}<p>HTTP 200，<code>application/json</code>。直接解析响应本体，不要读取 <code>data</code>。</p>{{else}}<p>HTTP 200，<code>code=0</code>，<code>msg=""</code>。下列业务字段位于 <code>data</code>；外层 <code>logid</code> 是本次响应的标识，<code>t</code> 是服务端 Unix 毫秒时间。</p>{{end}}
+{{template "fields" .Output}}{{range .Response}}{{template "sample" .}}{{end}}
+<h2 id="errors">错误与重试</h2>{{if .Errors}}<div class="sheet"><table><thead><tr><th>HTTP / 标识</th><th>何时发生，应该怎么做</th></tr></thead><tbody>{{range .Errors}}<tr><td><b>{{.Status}}</b>{{if .Code}} <code>{{.Code}}</code>{{end}}</td><td>{{inline .Text}}</td></tr>{{end}}</tbody></table></div>{{end}}{{if .ErrorJSON}}<figure class="sample"><figcaption>错误响应示例</figcaption><pre><code>{{.ErrorJSON}}</code></pre></figure>{{end}}
+<h2 id="behavior">调用时要注意什么</h2><ul>{{range .Notes}}<li>{{inline .}}</li>{{end}}</ul>
+<h2 id="related">相关接口与实现</h2><ul class="related">{{range .RelatedLinks}}<li><a href="{{.ID}}.html">{{.Title}} <code>{{.Path}}</code> →</a></li>{{end}}</ul><p class="src">实现：{{inline .Source}}</p>
+{{define "fields"}}<dl class="fields">{{range .}}<div><dt><code>{{.Name}}</code><span>{{.Type}}{{if .Rule}} · {{.Rule}}{{end}}</span></dt><dd>{{inline .Text}}</dd></div>{{end}}</dl>{{end}}
+{{define "sample"}}<figure class="sample"><figcaption><span>{{.Label}}</span><small>{{.Language}}</small></figcaption><pre><code>{{.Text}}</code></pre></figure>{{end}}

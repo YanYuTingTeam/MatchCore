@@ -56,6 +56,7 @@ func New(ctx context.Context, cfg config.Config, base string, rdb *redis.Client)
 		mux.Handle("/v1/game/", gameapi.New(state, rdb, cfg.RedisPrefix, cfg.GameAPI.Secret, cfg.GameAPI.TokenTTL, cfg.GameAPI.PageMax))
 	}
 	mux.HandleFunc("GET /{$}", public.Index)
+	mux.HandleFunc("GET /docs/", public.Docs)
 	return mux, legacy, nil
 }
 

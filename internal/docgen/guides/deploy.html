@@ -1,0 +1,42 @@
+<div class="sheet"><table><caption>部署前准备；“双开”取两行的并集。</caption><thead><tr><th>模式</th><th>必须准备</th><th>不需要</th></tr></thead><tbody>
+<tr><td>房间 API</td><td>Go 1.26+ 构建环境、单节点 Redis、已创建的 PostgreSQL / MySQL / H2 库、房间 YAML、可信插件共享密钥。</td><td>不读取旧分组；不依赖 Monitor 先启动。</td></tr>
+<tr><td>仅旧版</td><td>同一二进制、Redis、<code>groups.yml</code>、静态 Bearer。按所用分组接入房间 Hash 或让服务能访问配置的 SLP 目标。</td><td>不连接目录 SQL，不读取 <code>games/</code>；未使用的配置项如显式填写仍须通过格式校验。</td></tr>
+</tbody></table></div>
+<h2 id="part-1">1. 在仓库根目录构建</h2><p>Go 版本要求来自 <code>go.mod</code>。静态页面编入二进制，发布机不需要 Go、Node 或前端构建步骤。配置、目录和分组文件不在二进制内，必须随部署提供。</p>
+<figure><figcaption>Windows · PowerShell（不覆盖现有配置）</figcaption><pre><code>go build -trimpath -o .\matchcore.exe ./cmd/matchcore
+if (-not (Test-Path -LiteralPath .\.env)) {
+    Copy-Item -LiteralPath .\.env.example -Destination .\.env
+}
+# 先完成下一步的配置，再启动：
+.\matchcore.exe -config .\.env</code></pre></figure>
+<figure><figcaption>Linux · 在目标平台构建；已配置好 .env 后启动</figcaption><pre><code>go build -trimpath -o ./matchcore ./cmd/matchcore
+[ -e .env ] || (umask 077; cp .env.example .env)
+# 配置好凭据与房间目录后：
+./matchcore -config .env</code></pre></figure>
+<h2 id="part-2">2. 提供运行配置，不发布密钥</h2><ol class="steps"><li>在 <code>.env</code> 配好 Redis；房间模式再填写 SQL 类型、地址、用户名和库名，密码从受控文件或环境注入。运行账号需能新建或访问并写入 <code>matchcore_catalog</code>。H2 使用其 PostgreSQL 兼容服务端口，不是 JDBC URL。</li><li>房间模式注入持久随机 <code>SECURITY_SECRET</code> 到实例和可信调用方；仅旧版则只设置独立的 <code>MATCHCORE_API_TOKEN</code>。示例文件的两个密钥均为空，直接复制不能启动。不要把用于单机调试的临时密钥分别生成在多台机器上。</li><li>按 <a href="guide-catalog.html">目录映射</a> 配房间，<code>server</code> 必须和代理端目标名一致。旧版编辑 <code>groups.yml</code>，其中的 localhost 是样例，不是自动发现。</li></ol>
+<figure><figcaption>仅用于首次隔离联调 · PowerShell 7.2+，只在当前终端及其子进程内生效，不打印密钥；调用方需安全获得同一值。常驻环境应从同一个密钥管理源分发，不要把这行当作每次启动命令。</figcaption><pre><code>$env:SECURITY_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))</code></pre></figure>
+<figure><figcaption>Linux 常驻运行示例（运维自建 systemd 单元，不是仓库自带文件）</figcaption><pre><code>[Unit]
+Description=MatchCore matchmaking service
+After=network-online.target
+
+[Service]
+User=matchcore
+WorkingDirectory=/opt/matchcore
+ExecStart=/opt/matchcore/matchcore -config /etc/matchcore/.env
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=20s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target</code></pre></figure>
+<p class="hint">先创建服务账号、安装二进制，并让该账号能读配置。此例中默认房间目录是 <code>/etc/matchcore/games/</code>，不是 <code>/opt/matchcore/games/</code>。将单元保存为 <code>matchcore.service</code> 后由管理员执行 <code>systemctl daemon-reload</code>、<code>systemctl enable --now matchcore</code>；用 <code>journalctl -u matchcore</code> 看启动错误。停止超时应留足应用排空时间。</p>
+<h2 id="part-3">3. 区分四个公开只读入口</h2><div class="sheet"><table><thead><tr><th>请求</th><th>预期</th><th>能证明什么</th></tr></thead><tbody>
+<tr><td><code>GET /</code></td><td>200，HTML 状态页</td><td>浏览器按需请求两项探针；无玩家、房间或数据库指标。</td></tr>
+<tr><td><code>GET /docs/</code></td><td>200，文档首页</td><td>匿名、静态，不读 Redis / SQL；只提供打包的静态页面和资源，不开放目录浏览。</td></tr>
+<tr><td><code>GET /healthz</code></td><td>200 <code>{"code":"ok"}</code></td><td>HTTP 存活，不访问存储。适合存活探针。</td></tr>
+<tr><td><code>GET /readyz</code></td><td>200 <code>{"code":"ok"}</code> 或 503 <code>{"code":"redis_unavailable"}</code></td><td>在 Redis 超时内 PING；不检查 SQL、Lua 写权限、票据、快照新鲜度或游戏服务器。</td></tr>
+</tbody></table></div>
+<figure><figcaption>本机验收（Windows 可用 curl.exe）</figcaption><pre><code>curl -i http://127.0.0.1:8080/healthz
+curl -i http://127.0.0.1:8080/readyz</code></pre></figure>
+<p class="note warn"><strong>跨主机部署：</strong>HTTP 监听器本身不提供 TLS。保留回环或绑定受控私网地址，在可信反向代理终止 HTTPS，限制业务 API 来源；不要改变签名所用的请求路径或请求体。Redis、SQL 也应限制访问。探针正常后仍要做一次<a href="guide-ops.html#acceptance">业务验收</a>。</p>

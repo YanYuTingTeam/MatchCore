@@ -1,0 +1,17 @@
+<p>以下路径相对仓库根目录。修改契约时先找写入状态的一层，再核对 HTTP 表示与测试；不要仅按历史规划或示例字段推断线上行为。</p>
+<div class="sheet"><table class="wide"><thead><tr><th>实现位置</th><th>方法 / 职责</th><th>对应检查</th></tr></thead><tbody>
+<tr><td><code>cmd/matchcore/main.go</code>、<code>src/api/mux.go</code>、<code>public/index.go</code></td><td><code>run / collect / api.New</code>：启动、条件挂载、采集、信号退出。文档只读取二进制内嵌的静态资源；不会向 HTTP 客户端暴露项目目录。</td><td><code>src/api/mux_test.go</code>：根路由与静态文档；探针见 <code>internal/httpapi/handler_test.go</code>。</td></tr>
+<tr><td><code>internal/config/</code>、<code>internal/redisstore/client.go</code></td><td><code>config.Load / loadGameConfig / redisstore.New</code>：键白名单、环境优先级、连接池和超时。</td><td><code>config_test.go</code>、<code>game_test.go</code></td></tr>
+<tr><td><code>src/catalog/load.go</code>、<code>src/catalog/store.go</code></td><td><code>Load / readRoom / Record</code>：路径推导、严格 YAML、按内容版本存档。</td><td><code>src/catalog/load_test.go</code>：路径覆盖；可选真实库重复存档。</td></tr>
+<tr><td><code>internal/gameapi/{handler,auth,rooms,status}.go</code></td><td><code>ServeHTTP / authorize / authenticate / list / join / session / status</code>：协议封装、验签、分流、输入验证与错误映射。</td><td><code>internal/gameapi/handler_test.go</code>：签名向量、跨副本令牌、分页、重叠会话及原子批量心跳。</td></tr>
+<tr><td><code>internal/roomstate/store.go</code>、<code>state.lua</code>（同目录）</td><td><code>Store.Join / Confirm / Leave / PendingSessions / Sessions / SetStatuses / List / Stats</code> 调用 Lua，在 Redis 时钟下完成原子判断与更新。</td><td><code>internal/roomstate/store_test.go</code>：争抢席位、过期、后到断线、租约、配置不一致和目录变更。</td></tr>
+<tr><td><code>internal/groups/</code>、<code>internal/serverquery/</code>、<code>internal/matching/service.go</code></td><td><code>groups.Load / Contains / Joinable</code>、<code>TCPClient.Query</code>、<code>Service.Refresh / Snapshot / Match</code>：旧分组、SLP、发布与写票。</td><td><code>groups_test.go</code>、<code>slp_test.go</code>、<code>service_test.go</code>（各包内）。</td></tr>
+<tr><td><code>internal/httpapi/</code>、<code>internal/model/</code>、<code>fixtures/</code></td><td><code>httpapi.New</code> 注册旧 API 与探针；model 定义 v1 快照和票据。<code>GAME_API.md</code> / <code>PROTOCOL.md</code> 是两套协议的附加说明。</td><td><code>integration_test.go</code>：HTTP→选房→Redis 票据；<code>fixtures_test.go</code>：跨语言样本。</td></tr>
+</tbody></table></div>
+<figure><figcaption>从仓库根目录执行 · 每次发布至少运行</figcaption><pre><code>go test -count=1 ./...
+go vet ./...
+go build ./...</code></pre></figure>
+<p>默认测试使用 miniredis 和本地 TCP / HTTP，并不证明生产网络、真实 SQL 或 Minecraft 转服已联通。要测真实存储，只指向<strong>隔离测试库</strong>：给 <code>TestRealRedisContention</code> 设置 <code>MATCHCORE_TEST_REDIS_ADDR</code>；给 <code>TestCatalogDatabase</code> 设置 <code>MATCHCORE_TEST_DATABASE_TYPE</code>、<code>MATCHCORE_TEST_DATABASE_ADDRESS</code>、<code>MATCHCORE_TEST_DATABASE_USERNAME</code>、<code>MATCHCORE_TEST_DATABASE_PASSWORD</code>、<code>MATCHCORE_TEST_DATABASE_NAME</code>。不配置会跳过对应测试。修改鉴权、TTL、路由或状态机时同步更新本页，并重新执行<a href="guide-ops.html#acceptance">上线验收</a>。</p>
+
+<h2 id="part-1">文档维护</h2><p>接口内容位于 <code>internal/docgen</code>，静态输出与本地样式位于 <code>public/docs</code>。修改字段、示例或模板后执行 <code>go generate ./public</code>，再运行 <code>go test ./...</code>。正常运行服务不需要执行生成器，也不依赖外网。</p>
+<h2 id="part-2">设计参考</h2><p>导航与页内目录参考 <a href="https://vitepress.dev/reference/default-theme-sidebar">VitePress 文档</a>；参数、状态码和示例的编排参考 <a href="https://docs.github.com/en/rest/repos/repos#get-a-repository">GitHub REST API 文档</a>。本网站的实现、接口描述和命令示例均针对 MatchCore。</p>

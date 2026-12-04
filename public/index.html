@@ -6,7 +6,8 @@
 <style>
 :root {color-scheme:light;font:16px/1.6 "Inter","Microsoft YaHei",sans-serif;background:#f6f7f4;color:#13251e}
 body {max-width:46rem;padding:0 1.5rem;margin:0 auto}
-header {padding:2rem 0;border-bottom:2px solid #274e3b;font-size:1.15rem;font-weight:700}
+header {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:2rem 0;border-bottom:2px solid #274e3b;font-size:1.15rem;font-weight:700}
+header a {color:#24543d;font-size:.95rem}
 main {margin:4rem 0} h1 {margin:0 0 1.5rem;font-size:2rem}
 dl {margin:0;border-top:1px solid #b8c6bc}
 dl div,footer {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 0}
@@ -15,7 +16,7 @@ dl div {border-bottom:1px solid #cad3cd} dt {font-weight:600} dd {margin:0}
 button {color:white;background:#224c38;border:0;border-radius:.4rem;padding:.65rem 1.2rem;cursor:pointer;font:inherit}
 button:disabled {opacity:.6} small {color:#46564e}
 </style>
-<header>MatchCore</header>
+<header>MatchCore <a href="/docs/">部署与接口手册</a></header>
 <main>
   <h1>匹配服务状态</h1>
   <dl aria-live="polite">

@@ -1,0 +1,14 @@
+<p>新 API 先看 HTTP，再看 <code>msg</code>；旧版业务错误和探针看字符串 <code>code</code>。例：新 API 为 <code>{"code":409,"msg":"no_room","data":null,"logid":"000000000000000000000002","t":1700000000001}</code>，旧版为 <code>{"code":"no_room"}</code>。不要假定未挂载的路由或 Go 默认 404/405 也返回业务 JSON。</p>
+<h2 id="codes">HTTP 状态与处置</h2>
+<div class="sheet"><table class="wide"><thead><tr><th>HTTP / 标识</th><th>在哪一层</th><th>调用方动作</th></tr></thead><tbody>
+<tr><td>400 <code>bad_request</code></td><td>两套业务 API</td><td>修正字段、UUID、Content-Type、分页和 JSON；不要原样重试。新接口要区分无 sessionid 的 I 和带 sessionid 的 P。</td></tr>
+<tr><td>401 <code>unauthorized</code></td><td>两套鉴权</td><td>新授权：校准毫秒时钟、检查签名原字节、唯一请求头与新 nonce。新业务：重取短令牌，可限次再试；如果是 join，保留 requestid。旧版核对静态 Bearer；401 不是使用 Redis 绕过认证的理由。</td></tr>
+<tr><td>404 <code>not_found</code> / <code>group_not_found</code></td><td>新 / 旧</td><td>前者查路由和 status 中的房间三元组；后者查旧分组名和部署版本。先确认调用的是已启用协议。</td></tr>
+<tr><td>404 <code>session_not_found</code></td><td>新会话</td><td>预留过期、会话不匹配、未确认即查 online，或重放已结束操作。通过 pending / player 核对，不把迟到的事件应用到新会话。</td></tr>
+<tr><td>405 <code>method_not_allowed</code><br>413 <code>body_too_large</code><br>415 <code>unsupported_media_type</code></td><td>新 API</td><td>改用 POST（405 的 Allow 为 POST）；缩小至 64 KiB 内；设置 application/json。旧版匹配的请求体上限是 16 KiB。</td></tr>
+<tr><td>409 <code>no_room</code></td><td>新 join / confirm；旧 matches</td><td>检查有效心跳、状态、容量和筛选。confirm 时房态可能已变化；无法进房应释放预留。不要拿过期快照兜底。</td></tr>
+<tr><td>409 <code>already_joined</code> / <code>request_conflict</code></td><td>新 join</td><td>前者先核对选中范围内既有预留或会话；后者核对同一操作是否改变候选集合。不要循环生成新 ID 抢位。</td></tr>
+<tr><td>503 <code>data_unavailable</code> / <code>redis_unavailable</code></td><td>业务 / readyz</td><td>检查 Redis 连接、库、前缀和命令权限；新路径检查活动房间的策略版本，旧路径检查最近成功采集和票据写入。恢复后退避重试。</td></tr>
+</tbody></table></div>
+<h2 id="unknown">超时后的重试</h2>
+<p class="note warn"><strong>调用超时但结果未知：</strong>新 join 用原身份、原候选和原 requestid；confirm / leave 使用原 sessionid。旧 matches 不幂等，盲目重试会覆盖上一张票据，不能据此再次转服。日志记录操作名、HTTP 状态及新 API 返回的 logid 即可，不要输出令牌或完整请求。</p>

@@ -2,6 +2,8 @@
 
 MatchCore 是 Minecraft 群组服的独立 Go 匹配服务。它按房间配置选房，在 Redis 原子预留席位，在子服确认入房后登记玩家会话。一个玩家可以同时加入游戏房间和广播房间。插件或 Monitor 主动调用 API 上报，MatchCore 不轮询玩家的在线状态。
 
+**[使用指南与 HTTP 接口参考](public/docs/index.html)**：运行时从状态首页进入 `/docs/`；离线时保留整个 `public/docs/` 目录，直接打开 `index.html`。每个接口都有独立页面，含参数、示例、返回值、错误与重试规则（例如 [预留席位](public/docs/join.html)）。更改文档内容后运行 `go generate ./public`；发布二进制不需要 Node、Python 或文档服务器。
+
 ## 启动房间 API
 
 1. 准备 Go 1.26+、单节点 Redis 和数据库。复制 `.env.example` 为 `.env`，填入 Redis 与 PostgreSQL、MySQL 或 H2 的连接信息。数据库应已创建，运行账号需要在其中创建和写入 `matchcore_catalog` 表。H2 通过其 PG 服务端口连接，默认 5435。
